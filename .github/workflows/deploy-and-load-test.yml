@@ -16,7 +16,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: inatall uv
+        uses: astral-sh/setup-uv@v6
 
+      - name: verify uv installation
+        run: uv --version
       - name: Set up Java for JMeter
         uses: actions/setup-java@v4
         with:
