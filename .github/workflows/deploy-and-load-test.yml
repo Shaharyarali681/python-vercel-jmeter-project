@@ -27,8 +27,8 @@ jobs:
         run: npm install --global vercel@latest
       - name: install uv
         uses: astral-sh/setup-uv@v6
-        with:
-           enable-cache: true
+      - name: verify uv installation
+        run:uv --version
 
       - name: Pull Vercel project settings
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
