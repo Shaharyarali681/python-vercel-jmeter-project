@@ -1,0 +1,78 @@
+name: Deploy Python app and run JMeter
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy-and-test:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java for JMeter
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel project settings
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: Build for production
+        run: vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Deploy to Vercel
+        run: |
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN" > deployment-url.txt
+          echo "Deployment URL: $(cat deployment-url.txt)"
+
+      - name: Set target URL for JMeter
+        id: target
+        run: |
+          URL="$(tail -n 1 deployment-url.txt | tr -d '\\r')"
+          python - "$URL" >> "$GITHUB_OUTPUT" <<'PY'
+          import sys
+          from urllib.parse import urlparse
+          u = urlparse(sys.argv[1])
+          if not u.scheme or not u.hostname:
+              raise SystemExit("Could not read deployment URL: " + sys.argv[1])
+          print("protocol=" + u.scheme)
+          print("host=" + u.hostname)
+          print("port=" + str(u.port or (443 if u.scheme == "https" else 80)))
+          print("url=" + u.geturl())
+          PY
+
+      - name: Download Apache JMeter
+        run: |
+          curl -fsSL https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.tgz -o jmeter.tgz
+          tar -xzf jmeter.tgz
+
+      - name: Run JMeter load test against deployed site
+        run: |
+          mkdir -p jmeter-results
+          apache-jmeter-5.6.3/bin/jmeter -n \
+            -t tests/load-test.jmx \
+            -JBASE_PROTOCOL="${{ steps.target.outputs.protocol }}" \
+            -JBASE_HOST="${{ steps.target.outputs.host }}" \
+            -JBASE_PORT="${{ steps.target.outputs.port }}" \
+            -l jmeter-results/results.jtl \
+            -j jmeter-results/jmeter.log
+
+      - name: Upload JMeter results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmeter-load-test-results
+          path: jmeter-results/
+          if-no-files-found: ignore
