@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
-app = FastAPI(title="DevOps Task Manager", version="1.0.0")
+app = FastAPI(title="DevOps Task Manager", version="1.0.1")
 
 TASKS = [
     {"id": 1, "title": "Create Python project", "done": True},
